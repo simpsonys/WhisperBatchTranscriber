@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.eggs/
+
+# 가상환경
+.venv/
+venv/
+env/
+
+# PyInstaller 빌드 산출물
+build/
+dist/
+
+# AI 작업 관리 파일
+AIHistory/
+history.md
+SuggestedCommit.txt
+
+# 로컬 설정 / 개인 도구
+DevTools.bat
+
+# OS
+Thumbs.db
+.DS_Store
+
+# IDE
+.vscode/
+.idea/

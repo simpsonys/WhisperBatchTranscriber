@@ -1,0 +1,12 @@
+GPU build/runtime notes
+=======================
+
+1. The EXE itself can be built with PyInstaller normally.
+2. CUDA runtime is NOT automatically solved by packaging.
+3. For CUDA execution with faster-whisper / CTranslate2 on Windows, runtime DLLs still need to be available.
+4. In practice, the simplest path is:
+   - install NVIDIA driver
+   - install CUDA 12 runtime/toolkit if needed
+   - install cuDNN 9 runtime if needed
+   - or install matching NVIDIA pip packages into the environment and patch PATH at runtime
+5. For first validation, always test CPU mode first.
