@@ -1,6 +1,7 @@
 from pathlib import Path
 
 APP_NAME = "Whisper Batch Transcriber"
+VERSION = "0.1.0"
 CONFIG_FILE = Path.home() / ".whisper_batch_transcriber.json"
 
 MODELS = ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]

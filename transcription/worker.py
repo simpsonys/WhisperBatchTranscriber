@@ -111,7 +111,9 @@ class TranscriptionWorker:
             vad_filter=True,
             beam_size=5,
             best_of=5,
-            temperature=0.0,
+            temperature=(0.0, 0.2, 0.4, 0.6, 0.8, 1.0),
+            log_prob_threshold=-1.0,
+            compression_ratio_threshold=2.4,
             condition_on_previous_text=True,
             initial_prompt=initial_prompt,
         )
