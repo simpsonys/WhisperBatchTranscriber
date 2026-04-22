@@ -61,30 +61,46 @@ class TranscriptionWorker:
                     self.ui_queue.put(("item_progress", idx, 100.0))
                     self.ui_queue.put(("total_progress", completed / total_files * 100.0))
                     self.ui_queue.put(("log", f"Done: {item.output_path}"))
+                except RuntimeError as exc:
+                    self.ui_queue.put(("item_status", idx, "Error"))
+                    if self._is_cuda_dll_error(exc):
+                        self._report_cuda_error(exc)
+                        break  # CUDA DLL 없으면 이후 파일도 동일 실패 → 전체 중단
+                    else:
+                        self.ui_queue.put(("log", f"Error: {item.input_path}\n{exc}\n{traceback.format_exc()}"))
                 except Exception as exc:
                     self.ui_queue.put(("item_status", idx, "Error"))
                     self.ui_queue.put(("log", f"Error: {item.input_path}\n{exc}\n{traceback.format_exc()}"))
 
             self.ui_queue.put(("current_file", "Idle"))
         except RuntimeError as e:
-            if "cublas64" in str(e):
-                message = (
-                    "NVIDIA CUDA 라이브러리를 찾을 수 없습니다.\n\n"
-                    "CUDA 장치를 사용하려면 다음을 확인하십시오:\n"
-                    "1. NVIDIA 드라이버가 최신 버전인지 확인합니다.\n"
-                    "2. CUDA Toolkit 12가 설치되어 있는지 확인합니다.\n"
-                    "3. CUDA Toolkit의 bin 폴더가 시스템 PATH 환경 변수에 포함되어 있는지 확인합니다.\n\n"
-                    "문제가 지속되면 장치를 'cpu'로 설정하고 다시 시도하십시오."
-                )
-                self.ui_queue.put(("show_error", ("CUDA Error", message)))
-                self.ui_queue.put(("log", f"Fatal error\n{e}\n{traceback.format_exc()}"))
-                self.ui_queue.put(("current_file", "Idle"))
+            if self._is_cuda_dll_error(e):
+                self._report_cuda_error(e)
             else:
                 self.ui_queue.put(("log", f"Fatal error\n{e}\n{traceback.format_exc()}"))
-                self.ui_queue.put(("current_file", "Idle"))
+            self.ui_queue.put(("current_file", "Idle"))
         except Exception as exc:
             self.ui_queue.put(("log", f"Fatal error\n{exc}\n{traceback.format_exc()}"))
             self.ui_queue.put(("current_file", "Idle"))
+
+    @staticmethod
+    def _is_cuda_dll_error(exc: Exception) -> bool:
+        s = str(exc).lower()
+        return any(k in s for k in ("cublas64", "cudnn64", "cufft64", "cannot be loaded", "not found"))
+
+    def _report_cuda_error(self, exc: Exception) -> None:
+        msg = (
+            "CUDA 라이브러리 파일(cublas64_12.dll 등)을 불러올 수 없습니다.\n\n"
+            "▶ 해결 방법\n"
+            "1. CUDA Toolkit 12.x 설치\n"
+            "   https://developer.nvidia.com/cuda-downloads\n\n"
+            "2. 설치 후 PC 재시작\n\n"
+            "3. 즉시 사용하려면:\n"
+            "   Device → cpu, Compute Type → int8 로 변경 후 재시도"
+        )
+        # show_error 포맷: ("show_error", title, message) → rest = [title, message]
+        self.ui_queue.put(("show_error", "CUDA 라이브러리 오류", msg))
+        self.ui_queue.put(("log", f"[CUDA Error] {exc}"))
 
     def _transcribe_one(self, model, item: QueueItem, item_index: int, language: str, initial_prompt: Optional[str],
                         include_timestamps: bool, total_files: int, completed_files: int) -> None:

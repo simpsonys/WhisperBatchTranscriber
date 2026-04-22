@@ -1,3 +1,9 @@
 faster-whisper>=1.2.0
 av>=16.0.0
 pyinstaller>=6.15.0
+
+# For CUDA 12.x GPU support
+nvidia-cublas-cu12
+nvidia-cuda-runtime-cu12
+nvidia-cudnn-cu12
+ctranslate2>=3.24.0

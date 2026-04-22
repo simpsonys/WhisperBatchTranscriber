@@ -52,9 +52,10 @@ Whisper Batch Transcriber는 `faster-whisper` 라이브러리를 사용하여 �
 
 ### `ui/main_window.py`
 - **역할**: 애플리케이션의 메인 GUI 창을 생성하고 사용자 상호작용을 처리합니다.
-- **주요 클래스**: `App (tk.Tk)`
+- **주요 클래스**: `App (TkinterDnD.Tk 또는 tk.Tk)`
   - `_build_ui()`: `tkinter` 위젯을 사용하여 UI 레이아웃을 구성합니다.
   - **이벤트 핸들러**: `add_files`, `start_transcription`, `save_project` 등 버튼 클릭 및 UI 이벤트를 처리하는 메서드들.
+  - `_on_drop_files()`: 외부 파일 드래그 앤 드롭을 처리합니다.
   - `_poll_ui_queue()`: `TranscriptionWorker` 스레드로부터 메시지를 주기적으로 확인하여 UI(진행률, 상태 등)를 업데이트합니다.
 
 ### `ui/styles.py`

@@ -7,6 +7,19 @@ from tkinter import filedialog, messagebox, ttk
 import tkinter as tk
 from typing import List, Optional
 
+try:
+    import ctranslate2
+except ImportError:
+    ctranslate2 = None
+
+try:
+    import tkinterdnd2
+    from tkinterdnd2 import DND_FILES
+    RootTk = tkinterdnd2.Tk
+except ImportError:
+    DND_FILES = None
+    RootTk = tk.Tk
+
 from core.config import (APP_NAME, BG_COLOR, COMPUTE_TYPES, CONFIG_FILE,
                            DEVICES, FIELD_BG, FG_COLOR, MODELS, ACCENT_COLOR)
 from core.models import QueueItem
@@ -14,7 +27,7 @@ from transcription.worker import TranscriptionWorker
 from ui.styles import setup_dark_theme
 
 
-class App(tk.Tk):
+class App(RootTk):
     def __init__(self) -> None:
         super().__init__()
         self.title(f"🎙️ {APP_NAME}")
@@ -147,6 +160,10 @@ class App(tk.Tk):
         yscroll.grid(row=0, column=1, sticky="ns", padx=(2, 0))
         self.tree.configure(yscrollcommand=yscroll.set)
 
+        if DND_FILES is not None:
+            self.tree.drop_target_register(DND_FILES)
+            self.tree.dnd_bind('<<Drop>>', self._on_drop_files)
+
         # ── Bottom: status + progress + log ───────────────────────────────
         bottom = tk.Frame(self, bg=BG_COLOR)
         bottom.grid(row=3, column=0, sticky="nsew", padx=12, pady=(4, 12))
@@ -216,6 +233,12 @@ class App(tk.Tk):
             self.refresh_tree()
             self.log_message(f"Added {count} file(s).")
 
+    def _on_drop_files(self, event) -> None:
+        if not event.data:
+            return
+        paths = self.tk.splitlist(event.data)
+        self._add_paths_to_queue(paths)
+
     def refresh_tree(self) -> None:
         self.tree.delete(*self.tree.get_children())
         for i, item in enumerate(self.items):
@@ -284,7 +307,10 @@ class App(tk.Tk):
             messagebox.showwarning(APP_NAME, "No files in queue.")
             return
 
-        self.total_progress["value"] = 0
+        self.total_progress.configure(mode="indeterminate")
+        self.total_progress.start(15)
+        self.current_file_var.set("Initializing and loading model... Please wait.")
+
         self.transcription_worker = TranscriptionWorker(
             self.ui_queue, self.model_var, self.device_var, self.compute_type_var,
             self.language_var, self.initial_prompt_var, self.timestamps_var, self.items
@@ -305,6 +331,9 @@ class App(tk.Tk):
                     self.log_message(rest[0])
                 elif kind == "current_file":
                     self.current_file_var.set(rest[0])
+                if rest[0] == "Idle" and str(self.total_progress.cget("mode")) == "indeterminate":
+                    self.total_progress.stop()
+                    self.total_progress.configure(mode="determinate")
                 elif kind == "item_status":
                     idx, status = rest
                     self.items[idx].status = status
@@ -313,10 +342,23 @@ class App(tk.Tk):
                     idx, progress = rest
                     self.items[idx].progress = progress
                     self.refresh_tree()
+                if str(self.total_progress.cget("mode")) == "indeterminate":
+                    self.total_progress.stop()
+                    self.total_progress.configure(mode="determinate")
                 elif kind == "show_error":
-                    title, message = rest
+                    if len(rest) >= 2:
+                        title, message = rest[:2]
+                    else:
+                        title = "Error"
+                        message = rest[0] if rest else "Unknown Error"
                     messagebox.showerror(title, message)
+                    if str(self.total_progress.cget("mode")) == "indeterminate":
+                        self.total_progress.stop()
+                        self.total_progress.configure(mode="determinate")
                 elif kind == "total_progress":
+                    if str(self.total_progress.cget("mode")) == "indeterminate":
+                        self.total_progress.stop()
+                        self.total_progress.configure(mode="determinate")
                     self.total_progress["value"] = rest[0]
         except queue.Empty:
             pass
@@ -376,7 +418,26 @@ class App(tk.Tk):
             if CONFIG_FILE.exists():
                 payload = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
                 self.model_var.set(payload.get("model", "medium"))
-                self.device_var.set(payload.get("device", "cpu"))
+
+                device = payload.get("device", "cpu")
+                if device == "cuda" and ctranslate2 is not None:
+                    try:
+                        # Check if CUDA is actually available
+                        if ctranslate2.get_cuda_device_count() == 0:
+                            device = "cpu"
+                            messagebox.showwarning("CUDA Mismatch",
+                                                   "CUDA device was selected, but no compatible device was found. Defaulting to CPU.")
+                    except Exception as e:
+                        device = "cpu"
+                        messagebox.showwarning("CUDA Not Found",
+                                               f"CUDA device was selected, but the required libraries could not be loaded. Defaulting to CPU.\n\nError: {e}")
+                elif device == "cuda" and ctranslate2 is None:
+                    device = "cpu"
+                    messagebox.showwarning("ctranslate2 Not Found",
+                                           "CUDA device was selected, but the ctranslate2 library is missing. Defaulting to CPU.")
+
+
+                self.device_var.set(device)
                 self._on_device_changed()
                 self.compute_type_var.set(payload.get("compute_type", self.compute_type_var.get()))
                 self.language_var.set(payload.get("language", "ko"))
